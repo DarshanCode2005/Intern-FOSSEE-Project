@@ -869,3 +869,68 @@ class MainWindow(QMainWindow):
         item_frame.setLayout(layout)
         
         return item_frame
+    
+    def load_history(self):
+        if not self.access_token:
+            return
+        
+        try:
+            headers = self.get_auth_headers()
+            response = requests.get(f'{API_BASE_URL}/history/', headers=headers, timeout=10)
+            
+            if response.status_code == 401:
+                # Token expired, try to refresh
+                if self.refresh_access_token():
+                    headers = self.get_auth_headers()
+                    response = requests.get(f'{API_BASE_URL}/history/', headers=headers, timeout=10)
+                else:
+                    # Clear history container and show error
+                    self.clear_history_display()
+                    error_label = QLabel("Session expired. Please login again.")
+                    error_label.setStyleSheet("color: red; padding: 10px;")
+                    self.history_container_layout.addWidget(error_label)
+                    self.show_login()
+                    return
+            
+            if response.status_code == 200:
+                self.history = response.json()
+                self.clear_history_display()
+                
+                if not self.history:
+                    no_data_label = QLabel("No upload history available.")
+                    no_data_label.setStyleSheet("color: #718096; padding: 20px; font-size: 11pt;")
+                    no_data_label.setAlignment(Qt.AlignCenter)
+                    self.history_container_layout.addWidget(no_data_label)
+                else:
+                    for dataset in self.history:
+                        history_item = self.create_history_item(dataset)
+                        self.history_container_layout.addWidget(history_item)
+                
+                # Add stretch at the end
+                self.history_container_layout.addStretch()
+            else:
+                self.clear_history_display()
+                error_label = QLabel("Failed to load history")
+                error_label.setStyleSheet("color: red; padding: 10px;")
+                self.history_container_layout.addWidget(error_label)
+        except requests.exceptions.Timeout:
+            self.clear_history_display()
+            error_label = QLabel("Request timeout. Please check your internet connection.")
+            error_label.setStyleSheet("color: red; padding: 10px;")
+            self.history_container_layout.addWidget(error_label)
+        except requests.exceptions.ConnectionError:
+            self.clear_history_display()
+            error_label = QLabel("Cannot connect to server. Please check your internet connection.")
+            error_label.setStyleSheet("color: red; padding: 10px;")
+            self.history_container_layout.addWidget(error_label)
+        except Exception as e:
+            self.clear_history_display()
+            error_label = QLabel(f"Error loading history: {str(e)}")
+            error_label.setStyleSheet("color: red; padding: 10px;")
+            self.history_container_layout.addWidget(error_label)
+
+    def clear_history_display(self):
+        while self.history_container_layout.count():
+            child = self.history_container_layout.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
