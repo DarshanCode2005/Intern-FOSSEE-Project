@@ -240,3 +240,192 @@ class ChartWidget(QWidget):
         ax.set_title('Equipment Type Distribution')
         self.figure.tight_layout()
         self.canvas.draw()
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.current_data = None
+        self.history = []
+        self.access_token = None
+        self.refresh_token = None
+        self.user = None
+        self.settings = QSettings('ChemicalEquipment', 'Visualizer')
+        self.init_ui()
+        
+        # Try to load saved tokens
+        self.load_tokens()
+        
+        # Update user display after loading tokens
+        self.update_user_display()
+        
+        # Show login if not authenticated
+        if not self.access_token:
+            self.show_login()
+        else:
+            self.load_history()
+    
+    def init_ui(self):
+        self.setWindowTitle('Chemical Equipment Parameter Visualizer - Desktop App')
+        self.setGeometry(100, 100, 1200, 800)
+
+        # Central widget
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+        main_layout = QVBoxLayout()
+        central_widget.setLayout(main_layout)
+
+        # Header
+        header = QLabel('Chemical Equipment Parameter Visualizer')
+        header_font = QFont()
+        header_font.setPointSize(16)
+        header_font.setBold(True)
+        header.setFont(header_font)
+        header.setAlignment(Qt.AlignCenter)
+        header.setStyleSheet("padding: 10px; background-color: #667eea; color: white;")
+        main_layout.addWidget(header)
+
+        # User info bar with logout button
+        user_bar = QWidget()
+        user_bar.setStyleSheet("padding: 8px; background-color: #f0f0f0; border-bottom: 1px solid #ddd;")
+        user_bar_layout = QHBoxLayout()
+        user_bar_layout.setContentsMargins(10, 5, 10, 5)
+        
+        self.user_label = QLabel('Not logged in')
+        self.user_label.setStyleSheet("font-weight: bold; color: #333;")
+        logout_btn = QPushButton('Logout')
+        logout_btn.setStyleSheet("padding: 5px 15px; background-color: #dc3545; color: white; border: none; border-radius: 3px;")
+        logout_btn.clicked.connect(self.handle_logout)
+        
+        user_bar_layout.addWidget(QLabel('Current User:'))
+        user_bar_layout.addWidget(self.user_label)
+        user_bar_layout.addStretch()
+        user_bar_layout.addWidget(logout_btn)
+        user_bar.setLayout(user_bar_layout)
+        main_layout.addWidget(user_bar)
+        
+        # Update user label
+        self.update_user_display()
+
+        # Tab widget
+        self.tabs = QTabWidget()
+        main_layout.addWidget(self.tabs)
+
+        # Upload Tab
+        upload_tab = QWidget()
+        upload_layout = QVBoxLayout()
+        upload_tab.setLayout(upload_layout)
+
+        # File selection
+        file_group = QGroupBox("Upload CSV File")
+        file_layout = QVBoxLayout()
+        
+        self.file_label = QLabel('No file selected')
+        file_layout.addWidget(self.file_label)
+        
+        file_buttons = QHBoxLayout()
+        self.select_file_btn = QPushButton('Select CSV File')
+        self.select_file_btn.clicked.connect(self.select_file)
+        self.upload_btn = QPushButton('Upload File')
+        self.upload_btn.clicked.connect(self.upload_file)
+        self.upload_btn.setEnabled(False)
+        file_buttons.addWidget(self.select_file_btn)
+        file_buttons.addWidget(self.upload_btn)
+        file_layout.addLayout(file_buttons)
+        
+        file_group.setLayout(file_layout)
+        upload_layout.addWidget(file_group)
+
+        # Status
+        self.status_label = QLabel('Ready')
+        self.status_label.setStyleSheet("padding: 5px; background-color: #f0f0f0;")
+        upload_layout.addWidget(self.status_label)
+
+        self.tabs.addTab(upload_tab, "Upload")
+
+        # Data View Tab
+        data_tab = QWidget()
+        data_layout = QVBoxLayout()
+        data_tab.setLayout(data_layout)
+
+        # Summary
+        summary_group = QGroupBox("Summary Statistics")
+        summary_layout = QGridLayout()
+        self.summary_labels = {
+            'total': QLabel('Total: -'),
+            'avg_flowrate': QLabel('Avg Flowrate: -'),
+            'avg_pressure': QLabel('Avg Pressure: -'),
+            'avg_temperature': QLabel('Avg Temperature: -')
+        }
+        summary_layout.addWidget(self.summary_labels['total'], 0, 0)
+        summary_layout.addWidget(self.summary_labels['avg_flowrate'], 0, 1)
+        summary_layout.addWidget(self.summary_labels['avg_pressure'], 1, 0)
+        summary_layout.addWidget(self.summary_labels['avg_temperature'], 1, 1)
+        summary_group.setLayout(summary_layout)
+        data_layout.addWidget(summary_group)
+
+        # Table
+        self.table = QTableWidget()
+        data_layout.addWidget(self.table)
+
+        self.tabs.addTab(data_tab, "Data")
+
+        # Charts Tab
+        charts_tab = QWidget()
+        charts_layout = QVBoxLayout()
+        charts_tab.setLayout(charts_layout)
+
+        chart_buttons = QHBoxLayout()
+        self.flowrate_chart_btn = QPushButton('Show Flowrate Chart')
+        self.flowrate_chart_btn.clicked.connect(self.show_flowrate_chart)
+        self.pressure_temp_chart_btn = QPushButton('Show Pressure/Temperature Chart')
+        self.pressure_temp_chart_btn.clicked.connect(self.show_pressure_temp_chart)
+        self.type_chart_btn = QPushButton('Show Type Distribution')
+        self.type_chart_btn.clicked.connect(self.show_type_chart)
+        
+        chart_buttons.addWidget(self.flowrate_chart_btn)
+        chart_buttons.addWidget(self.pressure_temp_chart_btn)
+        chart_buttons.addWidget(self.type_chart_btn)
+        charts_layout.addLayout(chart_buttons)
+
+        self.chart_widget = ChartWidget()
+        charts_layout.addWidget(self.chart_widget)
+
+        self.tabs.addTab(charts_tab, "Charts")
+
+        # History Tab
+        history_tab = QWidget()
+        history_layout = QVBoxLayout()
+        history_tab.setLayout(history_layout)
+
+        # Title
+        history_title = QLabel("Upload History (Last 5 Datasets)")
+        title_font = QFont()
+        title_font.setPointSize(12)
+        title_font.setBold(True)
+        history_title.setFont(title_font)
+        history_layout.addWidget(history_title)
+
+        # Scroll area for history items
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setStyleSheet("QScrollArea { border: 1px solid #ddd; background-color: #f9f9f9; }")
+        
+        self.history_container = QWidget()
+        self.history_container_layout = QVBoxLayout()
+        self.history_container_layout.setContentsMargins(10, 10, 10, 10)
+        self.history_container_layout.setSpacing(10)
+        self.history_container.setLayout(self.history_container_layout)
+        
+        scroll_area.setWidget(self.history_container)
+        history_layout.addWidget(scroll_area)
+
+        # Refresh button
+        refresh_btn = QPushButton('Refresh History')
+        refresh_btn.setStyleSheet("padding: 8px; background-color: #667eea; color: white; border: none; border-radius: 4px;")
+        refresh_btn.clicked.connect(self.load_history)
+        history_layout.addWidget(refresh_btn)
+
+        self.tabs.addTab(history_tab, "History")
+
+        self.selected_file = None    
+    
