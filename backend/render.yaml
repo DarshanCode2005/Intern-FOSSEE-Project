@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: chemical-equipment-api
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py migrate
+    startCommand: gunicorn chemical_equipment_project.wsgi:application
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: False
+      - key: ALLOWED_HOSTS
+        value: backend-project-anvh.onrender.com,localhost,127.0.0.1
+      - key: RENDER_EXTERNAL_HOSTNAME
+        fromService:
+          type: web
+          name: chemical-equipment-api
+          property: host
+      - key: DATABASE_URL
+        fromDatabase:
+          name: chemical-equipment-db
+          property: connectionString
