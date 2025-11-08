@@ -731,3 +731,54 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, 'Warning', 'No type distribution data available.')
             return
         self.chart_widget.plot_type_distribution(type_dist)
+
+    def generate_pdf_report(self, dataset_id=None):
+        # If dataset_id is provided, use it; otherwise use current_data
+        if dataset_id is None:
+            if not self.current_data:
+                QMessageBox.warning(self, 'Warning', 'No data available. Please upload a file first.')
+                return
+            dataset_id = self.current_data.get('id')
+            if not dataset_id:
+                QMessageBox.warning(self, 'Warning', 'Dataset ID not found.')
+                return
+
+        if not self.access_token:
+            QMessageBox.warning(self, 'Authentication Required', 'Please login first')
+            self.show_login()
+            return
+
+        try:
+            headers = self.get_auth_headers()
+            url = f'{API_BASE_URL}/report/{dataset_id}/'
+            response = requests.get(url, headers=headers, timeout=30)
+            
+            if response.status_code == 401:
+                if self.refresh_access_token():
+                    headers = self.get_auth_headers()
+                    response = requests.get(url, headers=headers, timeout=30)
+                else:
+                    QMessageBox.warning(self, 'Session Expired', 'Please login again')
+                    self.show_login()
+                    return
+            
+            if response.status_code == 200:
+                # Save PDF file
+                save_path, _ = QFileDialog.getSaveFileName(
+                    self, 'Save PDF Report', f'equipment_report_{dataset_id}.pdf', 'PDF Files (*.pdf)'
+                )
+                if save_path:
+                    with open(save_path, 'wb') as f:
+                        f.write(response.content)
+                    QMessageBox.information(self, 'Success', f'PDF report saved to:\n{save_path}')
+            else:
+                QMessageBox.critical(self, 'Error', 'Failed to generate PDF report')
+        except requests.exceptions.Timeout:
+            QMessageBox.critical(self, 'Error', 'Request timeout. Please check your internet connection.')
+        except requests.exceptions.ConnectionError:
+            QMessageBox.critical(self, 'Error', 'Cannot connect to server. Please check your internet connection.')
+        except Exception as e:
+            QMessageBox.critical(self, 'Error', f'Error generating PDF: {str(e)}')
+
+    def generate_pdf_report_from_history(self, dataset_id):
+        self.generate_pdf_report(dataset_id)
