@@ -428,4 +428,120 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(history_tab, "History")
 
         self.selected_file = None    
-    
+
+    def load_tokens(self):
+        """Load saved tokens from settings"""
+        self.access_token = self.settings.value('access_token', None)
+        self.refresh_token = self.settings.value('refresh_token', None)
+        user_str = self.settings.value('user', None)
+        if user_str:
+            try:
+                self.user = json.loads(user_str)
+            except:
+                self.user = None
+        # Update user display after loading tokens
+        if hasattr(self, 'user_label'):
+            self.update_user_display()
+
+    def save_tokens(self):
+        """Save tokens to settings"""
+        self.settings.setValue('access_token', self.access_token)
+        self.settings.setValue('refresh_token', self.refresh_token)
+        if self.user:
+            self.settings.setValue('user', json.dumps(self.user))
+
+    def get_auth_headers(self):
+        """Get authentication headers for API requests"""
+        headers = {'Content-Type': 'application/json'}
+        if self.access_token:
+            headers['Authorization'] = f'Bearer {self.access_token}'
+        return headers
+
+    def refresh_access_token(self):
+        """Refresh the access token using refresh token"""
+        if not self.refresh_token:
+            return False
+        
+        try:
+            response = requests.post(
+                f'{API_BASE_URL}/auth/refresh/',
+                json={'refresh': self.refresh_token},
+                timeout=10
+            )
+            if response.status_code == 200:
+                data = response.json()
+                self.access_token = data['access']
+                self.save_tokens()
+                return True
+        except requests.exceptions.RequestException as e:
+            print(f"Token refresh error: {e}")
+        return False
+
+    def show_login(self):
+        """Show login dialog"""
+        dialog = LoginDialog(self)
+        register_btn = QPushButton('Register')
+        register_btn.clicked.connect(lambda: (dialog.reject(), self.show_register()))
+        dialog.layout().insertWidget(-1, register_btn)
+        
+        if dialog.exec_() == QDialog.Accepted:
+            username, password = dialog.get_credentials()
+            if username and password:
+                self.authenticate(username, password, dialog)
+        else:
+            # User cancelled, close app or show message
+            QMessageBox.information(self, 'Login Required', 'You must login to use this application.')
+            sys.exit(0)
+
+    def show_register(self):
+        """Show registration dialog"""
+        dialog = RegisterDialog(self)
+        if dialog.exec_() == QDialog.Accepted:
+            data = dialog.get_data()
+            if all([data['username'], data['email'], data['password'], data['password2']]):
+                if data['password'] != data['password2']:
+                    dialog.set_error('Passwords do not match')
+                    self.show_register()
+                    return
+                if len(data['password']) < 8:
+                    dialog.set_error('Password must be at least 8 characters')
+                    self.show_register()
+                    return
+                
+                try:
+                    response = requests.post(
+                        f'{API_BASE_URL}/auth/register/',
+                        json=data,
+                        timeout=10
+                    )
+                    if response.status_code == 201:
+                        result = response.json()
+                        # Don't auto-login after registration
+                        # Just show success message and ask user to login
+                        QMessageBox.information(
+                            self, 
+                            'Registration Successful', 
+                            f'Account created successfully!\n\nUsername: {result["user"]["username"]}\n\nPlease login to continue.'
+                        )
+                        # Close registration dialog and show login
+                        dialog.close()
+                        self.show_login()
+                    else:
+                        try:
+                            error = response.json().get('error', 'Registration failed')
+                        except:
+                            error = f'Registration failed (Status: {response.status_code})'
+                        dialog.set_error(error)
+                        self.show_register()
+                except requests.exceptions.Timeout:
+                    dialog.set_error('Connection timeout. Please check your internet connection.')
+                    self.show_register()
+                except requests.exceptions.ConnectionError:
+                    dialog.set_error('Cannot connect to server. Please check your internet connection and try again.')
+                    self.show_register()
+                except Exception as e:
+                    dialog.set_error(f'Error: {str(e)}')
+                    self.show_register()
+            else:
+                dialog.set_error('Please fill in all fields')
+                self.show_register()
