@@ -15,6 +15,8 @@ from matplotlib.figure import Figure
 import json
 from datetime import datetime
 
+API_BASE_URL = os.environ.get('API_BASE_URL', 'https://backend-project-anvh.onrender.com/api')
+
 
 class LoginDialog(QDialog):
     def __init__(self, parent=None):
@@ -969,3 +971,13 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, 'Error', 'Cannot connect to server. Please check your internet connection.')
         except Exception as e:
             QMessageBox.critical(self, 'Error', f'Error loading dataset: {str(e)}')
+
+def main():
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec_())
+
+
+if __name__ == '__main__':
+    main()
