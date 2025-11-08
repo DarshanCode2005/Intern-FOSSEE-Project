@@ -129,3 +129,45 @@ class RegisterDialog(QDialog):
     
     def set_error(self, message):
         self.error_label.setText(message)
+
+class UploadThread(QThread):
+    """Thread for handling file upload to avoid blocking UI"""
+    finished = pyqtSignal(dict)
+    error = pyqtSignal(str)
+
+    def __init__(self, file_path, access_token):
+        super().__init__()
+        self.file_path = file_path
+        self.access_token = access_token
+
+    def run(self):
+        try:
+            headers = {}
+            if self.access_token:
+                headers['Authorization'] = f'Bearer {self.access_token}'
+            
+            with open(self.file_path, 'rb') as f:
+                files = {'file': (os.path.basename(self.file_path), f, 'text/csv')}
+                response = requests.post(
+                    f'{API_BASE_URL}/upload/', 
+                    files=files, 
+                    headers=headers,
+                    timeout=30  # Longer timeout for file uploads
+                )
+                
+                if response.status_code == 201:
+                    self.finished.emit(response.json())
+                elif response.status_code == 401:
+                    self.error.emit('Authentication expired. Please login again.')
+                else:
+                    try:
+                        error_msg = response.json().get('error', f'Upload failed (Status: {response.status_code})')
+                    except:
+                        error_msg = f'Upload failed (Status: {response.status_code})'
+                    self.error.emit(error_msg)
+        except requests.exceptions.Timeout:
+            self.error.emit('Upload timeout. Please check your internet connection and try again.')
+        except requests.exceptions.ConnectionError:
+            self.error.emit('Cannot connect to server. Please check your internet connection.')
+        except Exception as e:
+            self.error.emit(f'Upload error: {str(e)}')
