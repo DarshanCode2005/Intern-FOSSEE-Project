@@ -634,3 +634,50 @@ class MainWindow(QMainWindow):
                 self.history = []
                 self.update_user_display()  # Update user display after logout
                 self.show_login()
+
+
+    def select_file(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, 'Select CSV File', '', 'CSV Files (*.csv)'
+        )
+        if file_path:
+            self.selected_file = file_path
+            self.file_label.setText(f'Selected: {os.path.basename(file_path)}')
+            self.upload_btn.setEnabled(True)
+
+    def upload_file(self):
+        if not self.selected_file:
+            QMessageBox.warning(self, 'Warning', 'Please select a file first')
+            return
+        
+        if not self.access_token:
+            QMessageBox.warning(self, 'Authentication Required', 'Please login first')
+            self.show_login()
+            return
+
+        self.status_label.setText('Uploading...')
+        self.upload_btn.setEnabled(False)
+        self.select_file_btn.setEnabled(False)
+
+        self.upload_thread = UploadThread(self.selected_file, self.access_token)
+        self.upload_thread.finished.connect(self.on_upload_success)
+        self.upload_thread.error.connect(self.on_upload_error)
+        self.upload_thread.start()
+
+    def on_upload_success(self, data):
+        self.current_data = data
+        self.status_label.setText(f'Successfully uploaded: {data["filename"]}')
+        self.upload_btn.setEnabled(True)
+        self.select_file_btn.setEnabled(True)
+        self.file_label.setText('No file selected')
+        self.selected_file = None
+        
+        # Update UI with new data
+        self.update_data_view()
+        self.load_history()
+
+    def on_upload_error(self, error_msg):
+        self.status_label.setText(f'Error: {error_msg}')
+        self.upload_btn.setEnabled(True)
+        self.select_file_btn.setEnabled(True)
+        QMessageBox.critical(self, 'Upload Error', error_msg)
