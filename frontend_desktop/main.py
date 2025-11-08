@@ -545,3 +545,92 @@ class MainWindow(QMainWindow):
             else:
                 dialog.set_error('Please fill in all fields')
                 self.show_register()
+
+
+    def authenticate(self, username, password, dialog=None):
+        try:
+            response = requests.post(
+                f'{API_BASE_URL}/auth/login/',
+                json={'username': username, 'password': password},
+                timeout=10
+            )
+            if response.status_code == 200:
+                result = response.json()
+                self.access_token = result['tokens']['access']
+                self.refresh_token = result['tokens']['refresh']
+                self.user = result['user']
+                self.save_tokens()
+                self.update_user_display()  # Update user display after login
+                self.load_history()
+                if dialog:
+                    dialog.accept()  # Close login dialog
+            else:
+                try:
+                    error = response.json().get('error', 'Login failed')
+                except:
+                    error = f'Login failed (Status: {response.status_code})'
+                if dialog:
+                    dialog.set_error(error)
+                else:
+                    QMessageBox.warning(self, 'Login Failed', error)
+                    self.show_login()
+        except requests.exceptions.Timeout:
+            error_msg = 'Connection timeout. Please check your internet connection.'
+            if dialog:
+                dialog.set_error(error_msg)
+            else:
+                QMessageBox.warning(self, 'Error', error_msg)
+                self.show_login()
+        except requests.exceptions.ConnectionError:
+            error_msg = 'Cannot connect to server. Please check your internet connection and try again.'
+            if dialog:
+                dialog.set_error(error_msg)
+            else:
+                QMessageBox.warning(self, 'Error', error_msg)
+                self.show_login()
+        except Exception as e:
+            error_msg = f'Error: {str(e)}'
+            if dialog:
+                dialog.set_error(error_msg)
+            else:
+                QMessageBox.warning(self, 'Error', error_msg)
+                self.show_login()
+
+    def update_user_display(self):
+        if self.user:
+            username = self.user.get('username', 'Unknown')
+            email = self.user.get('email', '')
+            if email:
+                self.user_label.setText(f'{username} ({email})')
+            else:
+                self.user_label.setText(username)
+        else:
+            self.user_label.setText('Not logged in')
+
+    def handle_logout(self):
+        reply = QMessageBox.question(
+            self, 'Logout', 'Are you sure you want to logout?',
+            QMessageBox.Yes | QMessageBox.No
+        )
+        if reply == QMessageBox.Yes:
+            try:
+                if self.refresh_token:
+                    requests.post(
+                        f'{API_BASE_URL}/auth/logout/',
+                        json={'refresh': self.refresh_token},
+                        headers=self.get_auth_headers(),
+                        timeout=5
+                    )
+            except:
+                pass
+            finally:
+                self.access_token = None
+                self.refresh_token = None
+                self.user = None
+                self.settings.remove('access_token')
+                self.settings.remove('refresh_token')
+                self.settings.remove('user')
+                self.current_data = None
+                self.history = []
+                self.update_user_display()  # Update user display after logout
+                self.show_login()
