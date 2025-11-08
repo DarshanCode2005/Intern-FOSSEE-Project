@@ -681,3 +681,53 @@ class MainWindow(QMainWindow):
         self.upload_btn.setEnabled(True)
         self.select_file_btn.setEnabled(True)
         QMessageBox.critical(self, 'Upload Error', error_msg)
+
+    def update_data_view(self):
+        if not self.current_data:
+            return
+
+        data = self.current_data.get('data', [])
+        summary = self.current_data.get('summary', {})
+
+        # Update summary
+        self.summary_labels['total'].setText(f'Total: {summary.get("total_count", 0)}')
+        self.summary_labels['avg_flowrate'].setText(f'Avg Flowrate: {summary.get("avg_flowrate", 0)} L/min')
+        self.summary_labels['avg_pressure'].setText(f'Avg Pressure: {summary.get("avg_pressure", 0)} bar')
+        self.summary_labels['avg_temperature'].setText(f'Avg Temperature: {summary.get("avg_temperature", 0)} °C')
+
+        # Update table
+        if data:
+            self.table.setRowCount(len(data))
+            self.table.setColumnCount(5)
+            self.table.setHorizontalHeaderLabels(['Equipment Name', 'Type', 'Flowrate', 'Pressure', 'Temperature'])
+
+            for row, item in enumerate(data):
+                self.table.setItem(row, 0, QTableWidgetItem(str(item.get('Equipment Name', ''))))
+                self.table.setItem(row, 1, QTableWidgetItem(str(item.get('Type', ''))))
+                self.table.setItem(row, 2, QTableWidgetItem(str(item.get('Flowrate', ''))))
+                self.table.setItem(row, 3, QTableWidgetItem(str(item.get('Pressure', ''))))
+                self.table.setItem(row, 4, QTableWidgetItem(str(item.get('Temperature', ''))))
+
+            self.table.resizeColumnsToContents()
+
+    def show_flowrate_chart(self):
+        if not self.current_data or not self.current_data.get('data'):
+            QMessageBox.warning(self, 'Warning', 'No data available. Please upload a file first.')
+            return
+        self.chart_widget.plot_flowrate(self.current_data['data'])
+
+    def show_pressure_temp_chart(self):
+        if not self.current_data or not self.current_data.get('data'):
+            QMessageBox.warning(self, 'Warning', 'No data available. Please upload a file first.')
+            return
+        self.chart_widget.plot_pressure_temperature(self.current_data['data'])
+
+    def show_type_chart(self):
+        if not self.current_data or not self.current_data.get('summary'):
+            QMessageBox.warning(self, 'Warning', 'No data available. Please upload a file first.')
+            return
+        type_dist = self.current_data['summary'].get('type_distribution', {})
+        if not type_dist:
+            QMessageBox.warning(self, 'Warning', 'No type distribution data available.')
+            return
+        self.chart_widget.plot_type_distribution(type_dist)
