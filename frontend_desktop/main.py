@@ -782,3 +782,90 @@ class MainWindow(QMainWindow):
 
     def generate_pdf_report_from_history(self, dataset_id):
         self.generate_pdf_report(dataset_id)
+
+    def create_history_item(self, dataset):
+        item_frame = QFrame()
+        item_frame.setFrameShape(QFrame.StyledPanel)
+        item_frame.setStyleSheet("""
+            QFrame {
+                background-color: white;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 10px;
+            }
+            QFrame:hover {
+                background-color: #f7fafc;
+                border-color: #667eea;
+            }
+        """)
+        
+        layout = QHBoxLayout()
+        layout.setContentsMargins(10, 10, 10, 10)
+        
+        # Info section
+        info_layout = QVBoxLayout()
+        info_layout.setSpacing(5)
+        
+        filename_label = QLabel(f"<b>{dataset['filename']}</b>")
+        filename_label.setStyleSheet("font-size: 12pt; color: #2d3748;")
+        info_layout.addWidget(filename_label)
+        
+        uploaded_at = datetime.fromisoformat(dataset['uploaded_at'].replace('Z', '+00:00'))
+        date_label = QLabel(f"Uploaded: {uploaded_at.strftime('%Y-%m-%d %H:%M:%S')}")
+        date_label.setStyleSheet("color: #718096; font-size: 9pt;")
+        info_layout.addWidget(date_label)
+        
+        stats_label = QLabel(
+            f"Total Equipment: {dataset['total_count']} | "
+            f"Avg Flowrate: {dataset['avg_flowrate']:.2f} L/min | "
+            f"Avg Pressure: {dataset['avg_pressure']:.2f} bar | "
+            f"Avg Temperature: {dataset['avg_temperature']:.2f} °C"
+        )
+        stats_label.setStyleSheet("color: #4a5568; font-size: 9pt;")
+        info_layout.addWidget(stats_label)
+        
+        layout.addLayout(info_layout)
+        layout.addStretch()
+        
+        # Action buttons
+        button_layout = QHBoxLayout()
+        button_layout.setSpacing(10)
+        
+        view_btn = QPushButton('View')
+        view_btn.setStyleSheet("""
+            QPushButton {
+                padding: 6px 15px;
+                background-color: #667eea;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #5568d3;
+            }
+        """)
+        view_btn.clicked.connect(lambda checked, ds_id=dataset['id']: self.load_dataset(ds_id))
+        button_layout.addWidget(view_btn)
+        
+        pdf_btn = QPushButton('PDF Report')
+        pdf_btn.setStyleSheet("""
+            QPushButton {
+                padding: 6px 15px;
+                background-color: #48bb78;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #38a169;
+            }
+        """)
+        pdf_btn.clicked.connect(lambda checked, ds_id=dataset['id']: self.generate_pdf_report_from_history(ds_id))
+        button_layout.addWidget(pdf_btn)
+        
+        layout.addLayout(button_layout)
+        item_frame.setLayout(layout)
+        
+        return item_frame
