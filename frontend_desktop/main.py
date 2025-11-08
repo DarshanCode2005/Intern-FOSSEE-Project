@@ -934,3 +934,38 @@ class MainWindow(QMainWindow):
             child = self.history_container_layout.takeAt(0)
             if child.widget():
                 child.widget().deleteLater()
+
+    def load_dataset(self, dataset_id):
+        if not self.access_token:
+            QMessageBox.warning(self, 'Authentication Required', 'Please login first')
+            self.show_login()
+            return
+        
+        try:
+            headers = self.get_auth_headers()
+            response = requests.get(f'{API_BASE_URL}/dataset/{dataset_id}/', headers=headers, timeout=10)
+            
+            if response.status_code == 401:
+                if self.refresh_access_token():
+                    headers = self.get_auth_headers()
+                    response = requests.get(f'{API_BASE_URL}/dataset/{dataset_id}/', headers=headers, timeout=10)
+                else:
+                    QMessageBox.warning(self, 'Session Expired', 'Please login again')
+                    self.show_login()
+                    return
+            
+            if response.status_code == 200:
+                self.current_data = response.json()
+                self.update_data_view()
+                # Switch to Data tab to show the loaded data
+                if hasattr(self, 'tabs'):
+                    self.tabs.setCurrentIndex(1)  # Data tab is index 1
+                QMessageBox.information(self, 'Success', 'Dataset loaded successfully!')
+            else:
+                QMessageBox.critical(self, 'Error', 'Failed to load dataset')
+        except requests.exceptions.Timeout:
+            QMessageBox.critical(self, 'Error', 'Request timeout. Please check your internet connection.')
+        except requests.exceptions.ConnectionError:
+            QMessageBox.critical(self, 'Error', 'Cannot connect to server. Please check your internet connection.')
+        except Exception as e:
+            QMessageBox.critical(self, 'Error', f'Error loading dataset: {str(e)}')
