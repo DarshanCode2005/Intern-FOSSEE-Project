@@ -171,3 +171,72 @@ class UploadThread(QThread):
             self.error.emit('Cannot connect to server. Please check your internet connection.')
         except Exception as e:
             self.error.emit(f'Upload error: {str(e)}')
+
+
+class ChartWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.figure = Figure(figsize=(10, 6))
+        self.canvas = FigureCanvas(self.figure)
+        layout = QVBoxLayout()
+        layout.addWidget(self.canvas)
+        self.setLayout(layout)
+
+    def plot_flowrate(self, data):
+        self.figure.clear()
+        ax = self.figure.add_subplot(111)
+        
+        equipment_names = [item['Equipment Name'] for item in data]
+        flowrates = [item['Flowrate'] for item in data]
+        
+        ax.bar(range(len(equipment_names)), flowrates, color='#667eea')
+        ax.set_xlabel('Equipment')
+        ax.set_ylabel('Flowrate (L/min)')
+        ax.set_title('Equipment Flowrate Analysis')
+        ax.set_xticks(range(len(equipment_names)))
+        ax.set_xticklabels(equipment_names, rotation=45, ha='right')
+        self.figure.tight_layout()
+        self.canvas.draw()
+
+    def plot_pressure_temperature(self, data):
+        self.figure.clear()
+        ax = self.figure.add_subplot(111)
+        
+        equipment_names = [item['Equipment Name'] for item in data]
+        pressures = [item['Pressure'] for item in data]
+        temperatures = [item['Temperature'] for item in data]
+        
+        ax2 = ax.twinx()
+        
+        line1 = ax.plot(range(len(equipment_names)), pressures, 'r-o', label='Pressure (bar)', linewidth=2)
+        line2 = ax2.plot(range(len(equipment_names)), temperatures, 'b-s', label='Temperature (°C)', linewidth=2)
+        
+        ax.set_xlabel('Equipment')
+        ax.set_ylabel('Pressure (bar)', color='r')
+        ax2.set_ylabel('Temperature (°C)', color='b')
+        ax.set_title('Pressure and Temperature Trends')
+        ax.set_xticks(range(len(equipment_names)))
+        ax.set_xticklabels(equipment_names, rotation=45, ha='right')
+        ax.tick_params(axis='y', labelcolor='r')
+        ax2.tick_params(axis='y', labelcolor='b')
+        
+        # Combine legends
+        lines = line1 + line2
+        labels = [l.get_label() for l in lines]
+        ax.legend(lines, labels, loc='upper left')
+        
+        self.figure.tight_layout()
+        self.canvas.draw()
+
+    def plot_type_distribution(self, type_distribution):
+        self.figure.clear()
+        ax = self.figure.add_subplot(111)
+        
+        types = list(type_distribution.keys())
+        counts = list(type_distribution.values())
+        colors_list = ['#ff6384', '#36a2eb', '#ffce56', '#4bc0c0', '#9966ff', '#ff9f40']
+        
+        ax.pie(counts, labels=types, autopct='%1.1f%%', startangle=90, colors=colors_list[:len(types)])
+        ax.set_title('Equipment Type Distribution')
+        self.figure.tight_layout()
+        self.canvas.draw()
